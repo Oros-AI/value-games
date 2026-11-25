@@ -57,7 +57,15 @@ const incarnate = kv => {
   const endowment = () => {
     throw Error('no endowments here');
   };
-  const powers = harden({ E, Far, M, zone, db: noDb, endowment });
+  const powers = harden({
+    E,
+    Far,
+    M,
+    zone,
+    stdlib: harden({ E, Far, M }),
+    db: noDb,
+    endowment,
+  });
   /** @type {Remote} the maker's methods, as the vat defines them */
   const maker = buildWebApp(powers, { egress });
   /** @param {string} label @returns {MapStore<string, string>} */

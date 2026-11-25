@@ -179,6 +179,7 @@ export class App extends DurableObject {
           Far,
           M,
           zone,
+          stdlib: harden({ E, Far, M }),
           db: makeSqlDatabase(this.ctx.storage),
           endowment: makeEndowment(this.env.endowments),
         }),

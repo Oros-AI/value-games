@@ -18,7 +18,10 @@ const makeIssuers = () => {
   const endowment = () => {
     throw Error('no endowments here');
   };
-  return buildRootObject(harden({ E, Far, M, zone, db, endowment }), {});
+  return buildRootObject(
+    harden({ E, Far, M, zone, stdlib: harden({ E, Far, M }), db, endowment }),
+    {},
+  );
 };
 
 test("a deposit that would take a balance past exact integers is refused, and the payment isn't spent", () => {

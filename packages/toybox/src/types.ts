@@ -197,6 +197,13 @@ export type BuildRootObject<P = unknown> = (
   params: P,
 ) => object;
 
+/** What's pure among a module's powers. */
+export type Stdlib = {
+  E: typeof EType;
+  Far: typeof FarType;
+  M: typeof MType;
+};
+
 /**
  * What `buildRootObject` gets, beside its params. A module has no other
  * way to reach the world: no clock, no randomness, no network, but what
@@ -226,6 +233,12 @@ export type Powers = {
    */
   M: typeof MType;
   zone: Zone;
+  /**
+   * What's pure, in one place: `E`, `Far`, and `M`, which grant nothing
+   * beyond what a module already holds. The same as the powers of those
+   * names, which remain for modules written before it.
+   */
+  stdlib: Stdlib;
   /** the module's own SQLite, for what suits tables better than objects */
   db: SqlDatabase;
   /**
