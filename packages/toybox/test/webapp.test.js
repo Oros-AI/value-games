@@ -7,7 +7,7 @@ import { makeFetchDevice } from '../src/devices/fetch.js';
 import { M } from '@endo/patterns';
 import { buildRootObject as buildWebApp } from '../examples/webapp.js';
 import { makeMemoryVatstore as makeKv } from './memory-vatstore.js';
-import { assert as endoAssert } from '@endo/errors';
+import { assert as endoAssert, Fail, q } from '@endo/errors';
 
 /** @import { MapStore, Remote, SqlDatabase } from '../src/types.js' */
 /** @import { Vatstore } from '../src/vat/types.js' */
@@ -63,7 +63,7 @@ const incarnate = kv => {
     Far,
     M,
     zone,
-    stdlib: harden({ assert: endoAssert, E, Far, M }),
+    stdlib: harden({ assert: endoAssert, Fail, q, E, Far, M }),
     db: noDb,
     endowment,
   });
