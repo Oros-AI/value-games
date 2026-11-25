@@ -6,6 +6,7 @@ import { M } from '@endo/patterns';
 import { makeLiveslots } from '../src/vat/liveslots.js';
 import { buildRootObject } from '../examples/wallet/issuers.js';
 import { makeMemoryVatstore } from './memory-vatstore.js';
+import { assert as endoAssert } from '@endo/errors';
 
 /** @import { Remote, SqlDatabase } from '../src/types.js' */
 
@@ -19,7 +20,15 @@ const makeIssuers = () => {
     throw Error('no endowments here');
   };
   return buildRootObject(
-    harden({ E, Far, M, zone, stdlib: harden({ E, Far, M }), db, endowment }),
+    harden({
+      E,
+      Far,
+      M,
+      zone,
+      stdlib: harden({ assert: endoAssert, E, Far, M }),
+      db,
+      endowment,
+    }),
     {},
   );
 };

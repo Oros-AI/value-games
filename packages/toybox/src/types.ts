@@ -7,6 +7,7 @@
  * @see ../CONTRIBUTING.md#conventions for how toybox's JavaScript is typed and checked
  */
 import type { E as EType, Far as FarType } from '@endo/far';
+import type { assert as assertType } from '@endo/errors';
 import type { DataOnly, RemotableBrand } from '@endo/eventual-send';
 import type { InterfaceGuard, M as MType } from '@endo/patterns';
 
@@ -197,8 +198,15 @@ export type BuildRootObject<P = unknown> = (
   params: P,
 ) => object;
 
-/** What's pure among a module's powers. */
+/** What among a module's powers grants nothing it doesn't already hold. */
 export type Stdlib = {
+  /**
+   * Assertions: `assert(cond, msg)`, `assert.fail(msg)`, and others, whose
+   * messages redact what's not quoted with `q`.
+   *
+   * @see https://github.com/endojs/endo/tree/master/packages/errors
+   */
+  assert: typeof assertType;
   E: typeof EType;
   Far: typeof FarType;
   M: typeof MType;
@@ -234,9 +242,9 @@ export type Powers = {
   M: typeof MType;
   zone: Zone;
   /**
-   * What's pure, in one place: `E`, `Far`, and `M`, which grant nothing
-   * beyond what a module already holds. The same as the powers of those
-   * names, which remain for modules written before it.
+   * What grants nothing a module doesn't already hold, in one place:
+   * `assert`, `E`, `Far`, and `M`. `E`, `Far`, and `M` are also given at top
+   * level, for modules written before it; `assert` is only here.
    */
   stdlib: Stdlib;
   /** the module's own SQLite, for what suits tables better than objects */
