@@ -1,7 +1,7 @@
 /**
  * The backlog robot's proxy: plain HTTP and JSON, where chat apps (and
- * curl) talk. Behind it is the robot app (robot.js), reached over Cap'n
- * Web; the proxy holds a way to reach that and nothing else, so it can do
+ * curl) talk. Behind it is the robot app (app.js), a vat on toybox's app
+ * socket, reached with the app's secret (robot-client.js); the proxy holds a way to reach that and nothing else, so it can do
  * what the robot offers and no more: it never sees the bridge's secret or
  * the GitHub token.
  *
@@ -14,7 +14,7 @@
  * Given a secret, it answers only `authorization: Bearer <secret>`.
  */
 
-/** @import { Robot } from './robot.js' */
+/** @import { Robot } from './robot-client.js' */
 
 /** @param {number} status @param {unknown} body */
 const json = (status, body) =>
@@ -30,8 +30,8 @@ const isRecord = x => typeof x === 'object' && x !== null && !Array.isArray(x);
  * The proxy, as a fetch handler.
  *
  * @param {object} io
- * @param {() => Robot} io.connect a robot, for one request: a Cap'n Web
- *   session's main stub, such as `newHttpBatchRpcSession(appUrl)`
+ * @param {() => Robot} io.connect a robot, for one request, such as
+ *   robot-client.js makes
  * @param {string} [io.secret] what callers show, if anything
  * @param {(message: string) => void} [io.log]
  * @returns {(request: Request) => Promise<Response>}

@@ -9,8 +9,8 @@ bad plan can at worst create or label issues in that one repo.
 ```
             what you write
                   │
-  host ───────────┼──────────────────────────────────────────────┐
-  (holds every    ▼                                              │
+  boot.js ────────┼──────────────────────────────────────────────┐
+  (keeps every    ▼                                              │
    secret)   planner.js ── Llm (llm.js) ── WebApp ── lan ──► LLM bridge (llm-bridge/) ──► Claude
                   │  plan: data, of a fixed shape
                   ▼
@@ -22,6 +22,8 @@ bad plan can at worst create or label issues in that one repo.
 
 | File          | What it holds                                                        | What it can do                                                                |
 | ------------- | -------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| `boot.js`     | the bridge's secret, the token, the kernel's vatAdmin and devices    | make, or upgrade, every vat below, each with only what it needs               |
+| `app.js`      | a planner, an executor, the app socket, plans awaiting approval      | serve the robot to whoever shows the app's secret                             |
 | `planner.js`  | an `Llm`                                                             | turn words into a plan; nothing else                                          |
 | `llm.js`      | a WebApp at the bridge, with its secret                              | ask the model, as text or JSON                                                |
 | `executor.js` | a WebApp at the repo's `/issues`, one at its `/labels`, with a token | create issues (with labels), add labels, list issues and labels, in that repo |
@@ -35,7 +37,7 @@ A plan's steps are one of:
 | `label`       | `issue` (a number), `labels` (at least one) | `POST /repos/{owner}/{repo}/issues/{n}/labels` |
 | `list`        | maybe `state` (`open`/`closed`), `labels`   | `GET /repos/{owner}/{repo}/issues`             |
 
-Labels must already exist in the repo: the host reads them from the
+Labels must already exist in the repo: the app reads them from the
 executor and gives them to the planner, the model is asked to use only
 those, and both the planner and the executor refuse any other. The
 executor reads up to 1,000 labels (ten pages). A `label` step must name an
@@ -112,37 +114,45 @@ it shows up in the project too. Close it by hand: the robot can't.
 ## Talk to it: the robot app and its proxy
 
 ```
-chat app / curl ──HTTP──► proxy ──Cap'n Web──► robot app ──admin session──► toybox: planner, executor
-                     (serve-proxy.js)      (serve-app.js)
+chat app / curl ──HTTP──► proxy ──HTTP + app secret──► app socket ──► toybox: app.js, planner, executor
+                     (serve-proxy.js)                 (serve-app.js; boot.js made them)
 ```
 
-- **The robot app** (`serve-app.js`, `robot.js`) is the host: it starts a
-  toybox, wires the vats (`host.js`), and serves a `Robot` over Cap'n Web
-  at `http://127.0.0.1:8791/rpc`, only to callers showing `APP_SECRET`. It
-  alone holds the bridge's secret and the GitHub token. It keeps each plan
-  by id until you approve it, in memory: a restart forgets plans not yet
-  approved.
-- **The proxy** (`serve-proxy.js`, `proxy.js`) is where chat apps talk:
-  plain HTTP and JSON on `http://127.0.0.1:8792`, passed on to the app.
-  It holds the app's secret and address, and none of the robot's secrets;
-  it can do what the `Robot` offers and nothing else.
+- **The robot app** (`serve-app.js`) starts a toybox whose state is kept
+  in `STATE_DIR` (`~/.local/state/backlog-robot` by default), booted from
+  this directory: the kernel starts `boot.js`, the boot vat, which makes
+  the vats, or upgrades those whose code changed. On the first run,
+  `serve-app.js` hands the boot vat the bridge's secret and the GitHub
+  token, from its environment; the boot vat keeps them, in the kernel,
+  and later runs need neither. The app vat (`app.js`) serves the robot on
+  the app socket, `http://127.0.0.1:8794/rpc`, only to callers showing
+  the app's secret, which the boot vat made; `serve-app.js` writes it to
+  `STATE_DIR/app-secret`. Plans awaiting approval are kept in the app
+  vat's durable store, so they outlive a restart.
+- **The proxy** (`serve-proxy.js`, `proxy.js`, `robot-client.js`) is
+  where chat apps talk: plain HTTP and JSON on `http://127.0.0.1:8792`,
+  passed on to the app. It holds the app's secret and address, and none
+  of the robot's secrets; it can do what the app offers and nothing else.
 
 So a process on the host can't skip the proxy and approve plans at the
-app: it would need `APP_SECRET`. Give the proxy its own `PROXY_SECRET` to
-decide who may use it.
+app: it would need the app's secret. Give the proxy its own
+`PROXY_SECRET` to decide who may use it.
 
 With the LLM bridge running ([llm-bridge/README.md](llm-bridge/README.md)),
 from `packages/backlog`, in two terminals:
 
 ```sh
 yarn workspace @vattr/toybox run build
-export APP_SECRET=$(openssl rand -base64 24)   # in both terminals
 
+# the first run hands the boot vat its secrets; later ones need only `node serve-app.js`
 LLM_BRIDGE_SECRET=... GITHUB_REPO=OWNER/REPO GITHUB_TOKEN_FILE=~/.config/vattr97/gh-token \
   node serve-app.js
 
 node serve-proxy.js   # PROXY_SECRET=... to require a bearer secret
 ```
+
+The secrets can't be changed once handed in: to start over, stop the app
+and remove `STATE_DIR`.
 
 Then:
 
@@ -175,26 +185,30 @@ A plan runs once; approving it again answers 502 `approve: no plan`.
 Errors from the robot (a refused plan, GitHub's answer) come back as 502
 with `{ "error": … }`; a malformed request, 400; a wrong proxy secret, 401.
 
-## What a host does
+## What the boot vat does
 
-`test/backlog.test.js` (`setUp`) is a host; in short:
+`boot.js`, once configured, and again on each start of the kernel; in
+short:
 
 ```js
-// the LLM side: the bridge's URL and secret stay with the host
-const llm = E(llms).makeLlm(E(lanWebApps).makeWebApp(bridgeUrl, { authorization: `Bearer ${secret}` }));
-const planner = createVat(plannerSource, { llm });
+// the LLM side: the bridge's URL and secret stay in the boot vat
+const endpoint = await E(E(lanWebApps).makeWebApp(bridge.url)).withHeaders({ authorization: `Bearer ${bridge.secret}` });
+const planner = ensure('planner', own('planner.js'), { llm: await E(llms).makeLlm(endpoint) });
 
 // the GitHub side: so does the token
 const headers = { authorization: `Bearer ${token}`, 'user-agent': 'vattr97-backlog', ... };
-const executor = createVat(executorSource, {
-  issues: E(fetchWebApps).makeWebApp(`https://api.github.com/repos/${repo}/issues`, headers),
-  labels: E(fetchWebApps).makeWebApp(`https://api.github.com/repos/${repo}/labels`, headers),
+const executor = ensure('executor', own('executor.js'), {
+  issues: await E(githubWebApps).makeWebApp(`https://api.github.com/repos/${repo}/issues`, headers),
+  labels: await E(githubWebApps).makeWebApp(`https://api.github.com/repos/${repo}/labels`, headers),
 });
 
-// what the owner writes
-const labels = await E(executor).labels();
-const plan = await E(planner).propose(text, { labels });
-const outcomes = await E(executor).run(plan); // after the owner approves
+// the app: what the owner writes, on the app socket
+ensure('app', own('app.js'), { planner, executor, ingress, entropy, secret });
 ```
+
+`ensure` makes a vat the first time, and upgrades it when its code
+changed. `test/backlog.test.js` (`setUp`) plays the operator: it
+configures the boot vat over an admin session, and restarts the whole
+toybox on the same state.
 
 GitHub refuses requests without a `user-agent`, so the headers need one.
