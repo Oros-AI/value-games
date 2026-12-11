@@ -66,7 +66,7 @@
         missingHashes = ./missing-hashes.json;
         offlineCache = yarn-berry.fetchYarnBerryDeps {
           inherit (finalAttrs) src missingHashes;
-          hash = "sha256-91+NrjjkHrkwhjjook3gb2JhShMHFRnRJ4zhdixqbzk=";
+          hash = "sha256-e9bPNrIgwdsCFWT5t2qgZMfDaqbqSEc6ozf7hWpeL2s=";
         };
 
         buildPhase = ''
