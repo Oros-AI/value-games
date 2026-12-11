@@ -47,8 +47,7 @@ import {
   nodeListener,
 } from '../llm-bridge/bridge.js';
 import { systemFor } from '../planner.js';
-import { makeProxyHandler } from '../proxy.js';
-import { makeRobotClient } from '../robot-client.js';
+import { ROUTES } from '../app.js';
 import { makeGitHub } from './fake-github.js';
 
 /** @import { Ask, Question } from '../llm-bridge/bridge.js' */
@@ -397,8 +396,7 @@ test("the robot plans with the repo's labels and has the executor carry the plan
   );
 });
 
-test('a chat app plans and approves through the proxy, which reaches the app vat on the app socket; plans outlive a restart', async t => {
-  const { serve } = await worldP;
+test('a chat app plans and approves on the app socket, showing its secret; plans outlive a restart', async t => {
   const github = await localGitHub(t);
   const bridge = await localBridge(t, async () => ({
     json: {
@@ -410,45 +408,41 @@ test('a chat app plans and approves through the proxy, which reaches the app vat
     },
   }));
   let { box, boot, restart } = await setUp(t, bridge, github.repo);
-  const appSecret = await E(boot).appSecret();
-  assert.equal(typeof appSecret, 'string');
+  const secret = await E(boot).appSecret();
+  assert.equal(typeof secret, 'string');
 
-  /** The app, as one showing `secret` reaches it. @param {string} secret */
-  const client = secret =>
-    makeRobotClient({ url: `${box.appOrigin}/rpc`, secret, fetch });
-  // a process on the host can't skip the proxy: the app wants its secret
-  await assert.rejects(client('wrong').labels(), /unauthorized/);
-  const rpc = (/** @type {string} */ body) =>
-    fetch(`${box.appOrigin}/rpc`, { method: 'POST', body });
-  assert.equal((await rpc('{}')).status, 401);
-  assert.equal((await rpc('[]')).status, 400);
-  assert.equal(
-    (await rpc(JSON.stringify({ secret: appSecret, method: 'toString' })))
-      .status,
-    400,
-  );
-  // the proxy: plain HTTP, passed on to the app with its secret
-  let robot = client(appSecret);
-  const proxy = await serve(
-    makeProxyHandler({ connect: () => robot, secret: 'proxy-secret' }),
-  );
-  t.after(proxy.close);
-  /** @param {string} path @param {unknown} [body] @param {string} [secret] */
-  const call = async (path, body, secret = 'proxy-secret') => {
-    const res = await fetch(`${proxy.origin}${path}`, {
-      method: body === undefined ? 'GET' : 'POST',
-      headers: { authorization: `Bearer ${secret}` },
-      body: body === undefined ? undefined : JSON.stringify(body),
-    });
+  /** A POST to the app socket. @param {string} path @param {string} body */
+  const post = async (path, body) => {
+    const res = await box.app(path, { method: 'POST', body });
     return { status: res.status, body: await res.json() };
   };
+  /** What a chat app sends: `req`, showing the secret. @param {string} path @param {Record<string, unknown>} [req] */
+  const call = (path, req = {}) =>
+    post(path, JSON.stringify({ secret, ...req }));
 
-  assert.deepEqual((await call('/labels', undefined, 'wrong')).status, 401);
+  // without the secret, nothing
+  assert.deepEqual(await post('/labels', '{}'), {
+    status: 401,
+    body: { error: 'unauthorized' },
+  });
+  assert.equal(
+    (await post('/labels', JSON.stringify({ secret: 'wrong' }))).status,
+    401,
+  );
+  assert.equal((await post('/labels', '[]')).status, 400);
+  assert.equal((await post('/labels', 'not json')).status, 400);
+  assert.deepEqual(await call('/toString'), {
+    status: 404,
+    body: { error: 'not found', routes: ROUTES },
+  });
+  assert.equal((await box.app('/labels')).status, 404, 'only POST');
+
   assert.deepEqual(await call('/labels'), {
     status: 200,
     body: ['bug', 'finish-today', 'multiple-days'],
   });
   assert.equal((await call('/plan', { text: 1 })).status, 400);
+  assert.equal((await call('/issues', { state: 'stale' })).status, 400);
 
   const plan = await call('/plan', { text: 'the login is broken' });
   const { id } = plan.body;
@@ -469,7 +463,6 @@ test('a chat app plans and approves through the proxy, which reaches the app vat
   // the plan is kept in the kernel: it outlives a restart of the toybox,
   // and the boot vat needs no secrets handed in again
   ({ box, boot } = await restart());
-  robot = client(appSecret);
   assert.deepEqual(await call('/approve', { id }), {
     status: 200,
     body: {
@@ -490,7 +483,7 @@ test('a chat app plans and approves through the proxy, which reaches the app vat
     status: 502,
     body: { error: `approve: no plan ${JSON.stringify(id)}` },
   });
-  assert.deepEqual(await call('/issues?state=open&labels=bug'), {
+  assert.deepEqual(await call('/issues', { state: 'open', labels: ['bug'] }), {
     status: 200,
     body: [
       {

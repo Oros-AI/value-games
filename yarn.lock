@@ -1383,7 +1383,6 @@ __metadata:
     "@types/node": "npm:22"
     "@types/ws": "npm:8"
     "@vattr/toybox": "workspace:^"
-    capnweb: "npm:0.12.0"
     typescript: "npm:^5.5.0"
     workerd: "npm:1.20261006.1"
     ws: "npm:8.22.0"

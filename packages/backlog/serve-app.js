@@ -2,8 +2,8 @@
 /**
  * @file Run the backlog robot app: a toybox whose state is kept in
  * STATE_DIR across runs, booted from this directory (boot.js), with the
- * app vat (app.js) serving the app socket at http://127.0.0.1:$PORT/rpc,
- * for the proxy (serve-proxy.js). Run `yarn workspace @vattr/toybox run
+ * app vat (app.js) serving the app socket at http://127.0.0.1:$PORT, for
+ * chat apps and curl. Run `yarn workspace @vattr/toybox run
  * build` first; see README.md.
  *
  * On the first run, the boot vat is configured from the environment, and
@@ -20,7 +20,7 @@
  *     STATE_DIR           default ~/.local/state/backlog-robot
  *     PORT                the app socket's, default 8794; the http socket's is the next
  *
- * It writes the secret the proxy shows the app to STATE_DIR/app-secret.
+ * It writes the secret the app's callers show to STATE_DIR/app-secret.
  */
 import { spawn } from 'node:child_process';
 import {
@@ -130,7 +130,7 @@ try {
   });
   kernel.close();
   process.stdout.write(
-    `backlog robot app: ${box.appOrigin}/rpc (state ${stateDir}; the proxy's secret in ${secretFile})\n`,
+    `backlog robot app: ${box.appOrigin} (state ${stateDir}; its secret in ${secretFile})\n`,
   );
   await new Promise(done => {
     process.once('SIGINT', done);

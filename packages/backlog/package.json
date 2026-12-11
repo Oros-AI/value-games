@@ -10,7 +10,6 @@
     "lint-fix": "eslint . --fix",
     "typecheck": "tsc -p . --noEmit",
     "app": "node serve-app.js",
-    "proxy": "node serve-proxy.js",
     "llm-bridge": "node llm-bridge/serve.js"
   },
   "dependencies": {
@@ -18,7 +17,6 @@
     "@endo/pass-style": "1.8.2",
     "@endo/patterns": "^1.9.1",
     "@vattr/toybox": "workspace:^",
-    "capnweb": "0.12.0",
     "workerd": "1.20261006.1",
     "ws": "8.22.0"
   },

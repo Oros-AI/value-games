@@ -11,7 +11,7 @@
  *   reaches GitHub, with the token in their headers; an executor holding
  *   those;
  * - the app (app.js), holding the planner, the executor, the app socket,
- *   entropy for plan ids, and the secret the proxy shows it.
+ *   entropy for plan ids, and the secret its callers show.
  *
  * Its own modules come from this directory (the boot directory); toybox's
  * webapp.js, from the source directory.
@@ -227,7 +227,7 @@ export const buildRootObject = (
       );
       await wire();
     },
-    /** The secret the proxy shows the app, for the operator to hand it. */
+    /** The secret the app's callers show, for the operator to hand them. */
     appSecret: () => settings.get('robot').appSecret,
     /** The planner, for the operator. */
     planner: () => rootOf('planner'),

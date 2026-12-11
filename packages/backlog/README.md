@@ -111,35 +111,31 @@ It reads the repo's labels, asks the model for an issue titled
 the repo's first label), and has the executor file it. With auto-add on,
 it shows up in the project too. Close it by hand: the robot can't.
 
-## Talk to it: the robot app and its proxy
+## Talk to it: the robot app
 
 ```
-chat app / curl ──HTTP──► proxy ──HTTP + app secret──► app socket ──► toybox: app.js, planner, executor
-                     (serve-proxy.js)                 (serve-app.js; boot.js made them)
+chat app / curl ──HTTP + JSON, with the app secret──► app socket ──► toybox: app.js, planner, executor
+                                                     (serve-app.js; boot.js made them)
 ```
 
-- **The robot app** (`serve-app.js`) starts a toybox whose state is kept
-  in `STATE_DIR` (`~/.local/state/backlog-robot` by default), booted from
-  this directory: the kernel starts `boot.js`, the boot vat, which makes
-  the vats, or upgrades those whose code changed. On the first run,
-  `serve-app.js` hands the boot vat the bridge's secret and the GitHub
-  token, from its environment; the boot vat keeps them, in the kernel,
-  and later runs need neither. The app vat (`app.js`) serves the robot on
-  the app socket, `http://127.0.0.1:8794/rpc`, only to callers showing
-  the app's secret, which the boot vat made; `serve-app.js` writes it to
-  `STATE_DIR/app-secret`. Plans awaiting approval are kept in the app
-  vat's durable store, so they outlive a restart.
-- **The proxy** (`serve-proxy.js`, `proxy.js`, `robot-client.js`) is
-  where chat apps talk: plain HTTP and JSON on `http://127.0.0.1:8792`,
-  passed on to the app. It holds the app's secret and address, and none
-  of the robot's secrets; it can do what the app offers and nothing else.
+`serve-app.js` starts a toybox whose state is kept in `STATE_DIR`
+(`~/.local/state/backlog-robot` by default), booted from this directory:
+the kernel starts `boot.js`, the boot vat, which makes the vats, or
+upgrades those whose code changed. On the first run, `serve-app.js` hands
+the boot vat the bridge's secret and the GitHub token, from its
+environment; the boot vat keeps them, in the kernel, and later runs need
+neither. The app vat (`app.js`) serves the robot on the app socket,
+`http://127.0.0.1:8794`, only to callers showing the app's secret, which
+the boot vat made; `serve-app.js` writes it to `STATE_DIR/app-secret`.
+Callers never see the bridge's secret or the GitHub token. Plans awaiting
+approval are kept in the app vat's durable store, so they outlive a
+restart.
 
-So a process on the host can't skip the proxy and approve plans at the
-app: it would need the app's secret. Give the proxy its own
-`PROXY_SECRET` to decide who may use it.
+A vat sees no request headers, so the secret goes in each request's JSON
+body, and every route is a POST.
 
 With the LLM bridge running ([llm-bridge/README.md](llm-bridge/README.md)),
-from `packages/backlog`, in two terminals:
+from `packages/backlog`:
 
 ```sh
 yarn workspace @vattr/toybox run build
@@ -147,8 +143,6 @@ yarn workspace @vattr/toybox run build
 # the first run hands the boot vat its secrets; later ones need only `node serve-app.js`
 LLM_BRIDGE_SECRET=... GITHUB_REPO=OWNER/REPO GITHUB_TOKEN_FILE=~/.config/vattr97/gh-token \
   node serve-app.js
-
-node serve-proxy.js   # PROXY_SECRET=... to require a bearer secret
 ```
 
 The secrets can't be changed once handed in: to start over, stop the app
@@ -157,33 +151,35 @@ and remove `STATE_DIR`.
 Then:
 
 ```sh
-P=http://127.0.0.1:8792
-curl -s $P/labels
-curl -s "$P/issues?state=open&labels=bug"
+A=http://127.0.0.1:8794
+S=$(cat ~/.local/state/backlog-robot/app-secret)
+curl -s $A/labels -d "{\"secret\": \"$S\"}"
+curl -s $A/issues -d "{\"secret\": \"$S\", \"state\": \"open\", \"labels\": [\"bug\"]}"
 
 # plan: nothing is done yet
-curl -s $P/plan -d '{"text": "the login 500s, file it as a bug"}'
+curl -s $A/plan -d "{\"secret\": \"$S\", \"text\": \"the login 500s, file it as a bug\"}"
 # → { "id": "…", "summary": "…", "steps": [ … ] }
 
 # approve it, by id: now the issue is filed
-curl -s $P/approve -d '{"id": "…"}'
+curl -s $A/approve -d "{\"secret\": \"$S\", \"id\": \"…\"}"
 # → { "id": "…", "outcomes": [ { "op": "createIssue", "number": 72, "url": "…", "labels": ["bug"] } ] }
 
 # or forget it
-curl -s $P/discard -d '{"id": "…"}'
+curl -s $A/discard -d "{\"secret\": \"$S\", \"id\": \"…\"}"
 ```
 
-| Route           | Body / query                     | Answer                   |
-| --------------- | -------------------------------- | ------------------------ |
-| `POST /plan`    | `{"text": "…"}`                  | `{ id, summary, steps }` |
-| `POST /approve` | `{"id": "…"}`                    | `{ id, outcomes }`       |
-| `POST /discard` | `{"id": "…"}`                    | `{ id }`                 |
-| `GET /issues`   | `?state=open\|closed&labels=a,b` | issues, newest first     |
-| `GET /labels`   |                                  | the repo's labels        |
+| Route           | Body, besides `secret`                             | Answer                   |
+| --------------- | -------------------------------------------------- | ------------------------ |
+| `POST /plan`    | `{"text": "…"}`                                    | `{ id, summary, steps }` |
+| `POST /approve` | `{"id": "…"}`                                      | `{ id, outcomes }`       |
+| `POST /discard` | `{"id": "…"}`                                      | `{ id }`                 |
+| `POST /issues`  | maybe `"state": "open"\|"closed"`, `"labels": […]` | issues, newest first     |
+| `POST /labels`  |                                                    | the repo's labels        |
 
 A plan runs once; approving it again answers 502 `approve: no plan`.
 Errors from the robot (a refused plan, GitHub's answer) come back as 502
-with `{ "error": … }`; a malformed request, 400; a wrong proxy secret, 401.
+with `{ "error": … }`; a malformed request, 400; a missing or wrong
+secret, 401; another route, 404.
 
 ## What the boot vat does
 
