@@ -17,11 +17,13 @@ yarn test:mower
 Watch the fence hold, even after a restart:
 
 ```
-▶ the neighbor, as a boot directory, lends the governed mower; the fence holds, and the yard outlasts a restart
+▶ lend the mower on wrangler dev: the governed mower stops at the fence, and the yard outlasts a restart
   ✔ lend the mower
   ✔ after a restart
 ...
 ```
+
+It takes only what it's handed: no Nix store, no admin socket, and no network, so it runs in a sandbox too. `yarn workspace @vattr/toybox test:mower:workerd` runs the same mower on toybox's own workerd platform, which needs `/nix/store` and a Unix admin socket.
 
 ## Negotiating rights: cooperation with limited vulnerability
 
