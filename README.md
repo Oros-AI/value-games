@@ -17,7 +17,7 @@ yarn test:mower
 Watch the fence hold, even after a restart:
 
 ```
-▶ the neighbor, as a boot directory, lends the governed mower; the fence holds, and the yard outlasts a restart
+▶ lend the mower on wrangler dev: the governed mower stops at the fence, and the yard outlasts a restart
   ✔ lend the mower
   ✔ after a restart
 ...

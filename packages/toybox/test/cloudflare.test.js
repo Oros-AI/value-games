@@ -51,8 +51,9 @@ const worldP = (async () => {
   const startDev = async persist => {
     const [port, inspector] = [await freePort(), await freePort()];
     const child = spawn(
-      workspace.path('node_modules/.bin/wrangler'),
+      process.execPath,
       [
+        workspace.path('node_modules/wrangler/bin/wrangler.js'),
         'dev',
         ...['--ip', '127.0.0.1', '--port', String(port)],
         ...['--inspector-port', String(inspector)],
@@ -62,7 +63,15 @@ const worldP = (async () => {
       ],
       {
         cwd: workspace.path('packages/toybox'),
-        env: { ...process.env, WRANGLER_SEND_METRICS: 'false' },
+        // only what it needs, not the ambient environment: its config, logs,
+        // and scratch files in `persist`, not $HOME or /tmp; no metrics; no
+        // fetching cf.json
+        env: {
+          XDG_CONFIG_HOME: persist.path('config'),
+          TMPDIR: persist.path('tmp'),
+          WRANGLER_SEND_METRICS: 'false',
+          CLOUDFLARE_CF_FETCH_ENABLED: 'false',
+        },
         stdio: ['ignore', 'pipe', 'pipe'],
         // its own process group, so stop() reaches the workerd it starts
         detached: true,
@@ -75,7 +84,10 @@ const worldP = (async () => {
     /** @param {string} path @param {RequestInit} [init] */
     const app = (path, init) => fetch(`http://127.0.0.1:${port}${path}`, init);
     const stop = async () => {
-      process.kill(-(/** @type {number} */ (child.pid)), 'SIGTERM');
+      // if wrangler already exited, its group may be gone; that's no reason
+      // to hide its log
+      if (child.exitCode === null && child.signalCode === null)
+        process.kill(-(/** @type {number} */ (child.pid)), 'SIGTERM');
       await exited;
     };
     for (let i = 0; i < 200; i += 1) {
