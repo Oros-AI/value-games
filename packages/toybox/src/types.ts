@@ -7,6 +7,11 @@
  * @see ../CONTRIBUTING.md#conventions for how toybox's JavaScript is typed and checked
  */
 import type { E as EType, Far as FarType } from '@endo/far';
+import type {
+  assert as assertType,
+  Fail as FailType,
+  q as qType,
+} from '@endo/errors';
 import type { DataOnly, RemotableBrand } from '@endo/eventual-send';
 import type { InterfaceGuard, M as MType } from '@endo/patterns';
 
@@ -197,6 +202,26 @@ export type BuildRootObject<P = unknown> = (
   params: P,
 ) => object;
 
+/** What among a module's powers grants nothing it doesn't already hold. */
+export type Stdlib = {
+  /**
+   * Assertions: `assert(cond, msg)`, `assert.fail(msg)`, and others, whose
+   * messages redact what's not quoted with `q`.
+   *
+   * @see https://github.com/endojs/endo/tree/master/packages/errors
+   */
+  assert: typeof assertType;
+  /**
+   * ``Fail`msg ${q(x)}` `` throws, as `|| Fail` follows a check: a
+   * substitution is redacted from the message unless quoted with `q`.
+   */
+  Fail: typeof FailType;
+  q: typeof qType;
+  E: typeof EType;
+  Far: typeof FarType;
+  M: typeof MType;
+};
+
 /**
  * What `buildRootObject` gets, beside its params. A module has no other
  * way to reach the world: no clock, no randomness, no network, but what
@@ -226,6 +251,13 @@ export type Powers = {
    */
   M: typeof MType;
   zone: Zone;
+  /**
+   * What grants nothing a module doesn't already hold, in one place:
+   * `assert`, `Fail`, `q`, `E`, `Far`, and `M`. `E`, `Far`, and `M` are
+   * also given at top level, for modules written before it; `assert`,
+   * `Fail`, and `q` are only here.
+   */
+  stdlib: Stdlib;
   /** the module's own SQLite, for what suits tables better than objects */
   db: SqlDatabase;
   /**

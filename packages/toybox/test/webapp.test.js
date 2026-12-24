@@ -7,6 +7,7 @@ import { makeFetchDevice } from '../src/devices/fetch.js';
 import { M } from '@endo/patterns';
 import { buildRootObject as buildWebApp } from '../examples/webapp.js';
 import { makeMemoryVatstore as makeKv } from './memory-vatstore.js';
+import { assert as endoAssert, Fail, q } from '@endo/errors';
 
 /** @import { MapStore, Remote, SqlDatabase } from '../src/types.js' */
 /** @import { Vatstore } from '../src/vat/types.js' */
@@ -57,7 +58,15 @@ const incarnate = kv => {
   const endowment = () => {
     throw Error('no endowments here');
   };
-  const powers = harden({ E, Far, M, zone, db: noDb, endowment });
+  const powers = harden({
+    E,
+    Far,
+    M,
+    zone,
+    stdlib: harden({ assert: endoAssert, Fail, q, E, Far, M }),
+    db: noDb,
+    endowment,
+  });
   /** @type {Remote} the maker's methods, as the vat defines them */
   const maker = buildWebApp(powers, { egress });
   /** @param {string} label @returns {MapStore<string, string>} */
