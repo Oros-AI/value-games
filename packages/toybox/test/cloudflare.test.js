@@ -84,10 +84,14 @@ const worldP = (async () => {
     /** @param {string} path @param {RequestInit} [init] */
     const app = (path, init) => fetch(`http://127.0.0.1:${port}${path}`, init);
     const stop = async () => {
-      // if wrangler already exited, its group may be gone; that's no reason
-      // to hide its log
-      if (child.exitCode === null && child.signalCode === null)
+      // signal the group even if wrangler has exited: the workerd it started
+      // may not have. If the group is gone, that's no reason to hide its log.
+      try {
         process.kill(-(/** @type {number} */ (child.pid)), 'SIGTERM');
+      } catch (err) {
+        if (!(err instanceof Error && 'code' in err && err.code === 'ESRCH'))
+          throw err;
+      }
       await exited;
     };
     for (let i = 0; i < 200; i += 1) {
