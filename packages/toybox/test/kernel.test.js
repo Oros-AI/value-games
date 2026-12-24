@@ -15,7 +15,7 @@ import { createServer } from 'node:http';
 import { connect, createServer as createNetServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { test } from 'node:test';
+import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { promisify } from 'node:util';
@@ -60,15 +60,18 @@ const worldP = (async () => {
   /** A new directory of its own, for a test. @param {string} prefix */
   const makeDir = async prefix =>
     makeTree(fs, await mkdtemp(join(tmpdir(), prefix)));
+  const store = await makeDir('nix-store-');
+  after(store.remove);
   const { startToybox } = makeToyboxes({
     startWorkerd,
     freePort,
     pkg,
     fetch,
     WebSocket,
+    store,
   });
   const { makeRepo } = makeGit({ run, makeScratchDir: () => makeDir('git-') });
-  const { addToStore } = makeNix({ run });
+  const { addToStore } = makeNix(store);
   return {
     startToybox,
     pkg,
@@ -455,7 +458,7 @@ test('vats in one kernel', async t => {
     async () => {
       const vatAdmin = await k.makeVatAdmin();
       const nixStore = await k.makeDevice('nixStore');
-      const storePath = await addToStore(pkg.path('examples/counter.js'));
+      const storePath = await addToStore(pkg, 'examples/counter.js');
       const bundleCap = await E(nixStore).getBundleCap(storePath);
       assert.equal(await E(nixStore).getBundleCap(storePath), bundleCap);
       const { root } = await E(vatAdmin).createVat(bundleCap, {});
@@ -476,7 +479,7 @@ test('vats in one kernel', async t => {
         /is not in the nix store/,
       );
       await assert.rejects(
-        E(nixStore).getBundleCap(await addToStore(pkg.path('examples'))),
+        E(nixStore).getBundleCap(await addToStore(pkg, 'examples')),
         /has no worker.json/,
       );
     },
@@ -488,7 +491,7 @@ test('vats in one kernel', async t => {
       const vatAdmin = await k.makeVatAdmin();
       const nixStore = await k.makeDevice('nixStore');
       const bundleCap = await E(nixStore).getBundleCap(
-        await addToStore(pkg.path('test/greeter')),
+        await addToStore(pkg, 'test/greeter'),
       );
       const { adminNode: admin, root } = await E(vatAdmin).createVat(
         bundleCap,
@@ -503,7 +506,7 @@ test('vats in one kernel', async t => {
       await pkg.copy('test/greeter', withLink);
       await withLink.symlink('main.js', 'alias.js');
       await assert.rejects(
-        E(nixStore).getBundleCap(await addToStore(withLink.path())),
+        E(nixStore).getBundleCap(await addToStore(withLink)),
         /alias.js is a symlink/,
       );
     },
@@ -772,9 +775,9 @@ test('a bootstrap vat wires a bookmark cache from nix store code; the cache serv
       vatAdmin: await client.makeVatAdmin(),
       nixStore: await client.makeDevice('nixStore'),
       paths: {
-        webApp: await addToStore(pkg.path('examples/webapp.js')),
-        storeMaker: await addToStore(pkg.path('examples/store-maker.js')),
-        cache: await addToStore(pkg.path('examples/bookmarks/cache.js')),
+        webApp: await addToStore(pkg, 'examples/webapp.js'),
+        storeMaker: await addToStore(pkg, 'examples/store-maker.js'),
+        cache: await addToStore(pkg, 'examples/bookmarks/cache.js'),
       },
       fetch: await client.makeDevice('fetch'),
       ingress: await client.makeIngress({ app: 'bookmarks' }),
