@@ -10,6 +10,8 @@ A vat names objects by _vrefs_, names of its own; the kernel names them by _kref
 
 ```sh
 yarn test        # builds, then runs real workerds: vats, references, restarts and crashes, upgrades, devices, ingress
+yarn test:mower  # the README's getting-started test, under wrangler dev: no nix store or admin socket
+yarn test:mower:workerd  # the same mower on toybox's own workerd platform
 yarn typecheck   # tsc --checkJs, tests included
 ```
 
