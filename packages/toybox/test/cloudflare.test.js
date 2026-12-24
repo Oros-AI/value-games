@@ -50,6 +50,7 @@ const worldP = (async () => {
    */
   const startDev = async persist => {
     const [port, inspector] = [await freePort(), await freePort()];
+    await persist.ensureDir('home');
     const child = spawn(
       process.execPath,
       [
@@ -63,10 +64,12 @@ const worldP = (async () => {
       ],
       {
         cwd: workspace.path('packages/toybox'),
-        // only what it needs, not the ambient environment: its config, logs,
-        // and scratch files in `persist`, not $HOME or /tmp; no metrics; no
-        // fetching cf.json
+        // only what it needs, not the ambient environment: its home, config,
+        // and temp files in `persist` (itself under the OS temp dir); no
+        // metrics; no fetching cf.json. It still writes scratch files to
+        // .wrangler/tmp beside wrangler.jsonc, which git ignores.
         env: {
+          HOME: persist.path('home'),
           XDG_CONFIG_HOME: persist.path('config'),
           TMPDIR: persist.path('tmp'),
           WRANGLER_SEND_METRICS: 'false',
@@ -80,17 +83,24 @@ const worldP = (async () => {
     let log = '';
     child.stdout.on('data', c => (log += c));
     child.stderr.on('data', c => (log += c));
-    const exited = new Promise(resolve => child.on('exit', resolve));
+    const exited = new Promise(resolve => {
+      child.on('exit', resolve);
+      // if spawn fails, there's 'error' but no 'exit'
+      child.on('error', resolve);
+    });
     /** @param {string} path @param {RequestInit} [init] */
     const app = (path, init) => fetch(`http://127.0.0.1:${port}${path}`, init);
     const stop = async () => {
       // signal the group even if wrangler has exited: the workerd it started
       // may not have. If the group is gone, that's no reason to hide its log.
-      try {
-        process.kill(-(/** @type {number} */ (child.pid)), 'SIGTERM');
-      } catch (err) {
-        if (!(err instanceof Error && 'code' in err && err.code === 'ESRCH'))
-          throw err;
+      // no pid: spawn failed, so there's no group to signal
+      if (child.pid !== undefined) {
+        try {
+          process.kill(-child.pid, 'SIGTERM');
+        } catch (err) {
+          if (!(err instanceof Error && 'code' in err && err.code === 'ESRCH'))
+            throw err;
+        }
       }
       await exited;
     };
