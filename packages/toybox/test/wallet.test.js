@@ -13,7 +13,7 @@ import {
 import { connect, createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { test } from 'node:test';
+import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as sleep } from 'node:timers/promises';
 import assert from 'node:assert/strict';
@@ -49,12 +49,16 @@ const worldP = (async () => {
   const fs = { chmod, cp, mkdir, readFile, rm, symlink, writeFile };
   /** this package's files */
   const pkg = makeTree(fs, fileURLToPath(new URL('..', import.meta.url)));
+  // no nix store, just an empty directory: these tests add nothing to it
+  const store = makeTree(fs, await mkdtemp(join(tmpdir(), 'nix-store-')));
+  after(store.remove);
   const { startToybox } = makeToyboxes({
     startWorkerd,
     freePort,
     pkg,
     fetch,
     WebSocket,
+    store,
   });
   return {
     startToybox,

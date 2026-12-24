@@ -15,7 +15,7 @@ yarn test:mower:workerd  # the same mower on toybox's own workerd platform
 yarn typecheck   # tsc --checkJs, tests included
 ```
 
-The nixStore tests put files in the nix store (`nix store add-path`), and the git tests run `git`; CI installs nix. From the workspace root, `nix flake check` builds the package and checks the NixOS module.
+The tests need no nix: each test file gives its toyboxes a store of its own, a temporary directory laid out as /nix/store is ([test/nix.js](test/nix.js)). The git tests run `git`. From the workspace root, `nix flake check` builds the package and checks the NixOS module; CI installs nix for that alone.
 
 ## Layout of the code
 

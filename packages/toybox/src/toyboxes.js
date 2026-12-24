@@ -13,6 +13,7 @@ import { connectKernel } from './kernel-client.js';
  * @param {Pick<Tree, 'path'>} io.pkg this package's files, where workerd's configs are
  * @param {typeof fetch} io.fetch for the toybox's http and app sockets
  * @param {new (url: string) => import('ws').WebSocket} io.WebSocket for its admin socket
+ * @param {Pick<Tree, 'path'>} [io.store] the nix store its toyboxes read; by default, the config's: /nix/store
  */
 export const makeToyboxes = ({
   startWorkerd,
@@ -20,6 +21,7 @@ export const makeToyboxes = ({
   pkg,
   fetch,
   WebSocket,
+  store = undefined,
 }) =>
   harden({
     /**
@@ -53,7 +55,14 @@ export const makeToyboxes = ({
       const appPort = port ?? (await freePort());
       const httpPort = port === undefined ? await freePort() : port + 1;
       const sock = dir.path('admin.sock');
-      const named = { state, 'git-checkout': checkout, boot, source, ...dirs };
+      const named = {
+        state,
+        'git-checkout': checkout,
+        boot,
+        source,
+        ...(store && { 'nix-store': store }),
+        ...dirs,
+      };
       const server = await startWorkerd(
         pkg.path(config),
         [
